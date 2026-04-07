@@ -18,15 +18,17 @@ html {
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-body {
-  font-family: var(--font-inter);
-  overflow-x: hidden;
   background: #0f172a;
 }
 
-/* Custom scrollbar */
+body {
+  min-height: 100vh;
+  font-family: var(--font-inter);
+  overflow-x: hidden;
+  background: #0f172a;
+  color: #f8fafc;
+}
+
 .custom-scrollbar::-webkit-scrollbar {
   width: 4px;
 }
@@ -44,13 +46,11 @@ body {
   background: rgba(255, 255, 255, 0.25);
 }
 
-/* Selection */
 ::selection {
   background: rgba(96, 165, 250, 0.3);
   color: inherit;
 }
 
-/* Glass effect utilities */
 .glass {
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
@@ -61,17 +61,19 @@ body {
   -webkit-backdrop-filter: blur(40px);
 }
 
-/* Touch action for mobile swipe */
 @media (max-width: 768px) {
   .swipe-area {
     touch-action: pan-y;
   }
 }
 
-/* Prevent text selection during drag */
 .no-select {
   -webkit-user-select: none;
   -moz-user-select: none;
   -ms-user-select: none;
   user-select: none;
+}
+
+.safe-bottom {
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
 }

@@ -2,11 +2,11 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useCalendarStore } from '@/store/calendarStore';
-import { getRandomNoteColor } from '@/utils/colors';
-import { sortRangeDates } from '@/utils/calendar';
-import { MonthTheme } from '@/types';
 import { format, parseISO } from 'date-fns';
+import { useCalendarStore } from '@/store/calendarStore';
+import { MonthTheme } from '@/types';
+import { sortRangeDates } from '@/utils/calendar';
+import { getRandomNoteColor } from '@/utils/colors';
 
 interface NotesPanelProps {
   theme: MonthTheme;
@@ -34,33 +34,49 @@ export default function NotesPanel({ theme }: NotesPanelProps) {
   const [editContent, setEditContent] = useState('');
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  const hasRange = dateRange.start && dateRange.end;
+  const hasRange = Boolean(dateRange.start && dateRange.end);
   const isRangeView = hasRange;
 
-  const dateNotes = selectedDate
-    ? notes.filter((n) => n.date === selectedDate)
+  const dateNotes = selectedDate ? notes.filter((note) => note.date === selectedDate) : [];
+  const rangeViewNotes = hasRange
+    ? (() => {
+        const [start, end] = sortRangeDates(dateRange.start!, dateRange.end!);
+        return rangeNotes.filter((note) => note.startDate === start && note.endDate === end);
+      })()
     : [];
 
-  const currentRangeNotes =
-    hasRange
-      ? (() => {
-          const [s, e] = sortRangeDates(dateRange.start!, dateRange.end!);
-          return rangeNotes.filter((n) => n.startDate === s && n.endDate === e);
-        })()
-      : [];
+  const displayNotes = isRangeView ? rangeViewNotes : dateNotes;
 
-  const displayNotes = isRangeView ? currentRangeNotes : dateNotes;
+  useEffect(() => {
+    if (notesPanelOpen && inputRef.current) {
+      inputRef.current.focus();
+    }
+  }, [notesPanelOpen]);
+
+  const getTitle = () => {
+    if (isRangeView && hasRange) {
+      const [start, end] = sortRangeDates(dateRange.start!, dateRange.end!);
+      return `${format(parseISO(start), 'MMM d')} to ${format(parseISO(end), 'MMM d')}`;
+    }
+
+    if (selectedDate) {
+      return format(parseISO(selectedDate), 'EEEE, MMM d, yyyy');
+    }
+
+    return 'Notes';
+  };
 
   const handleAddNote = () => {
-    if (!newNote.trim()) return;
+    const trimmed = newNote.trim();
+    if (!trimmed) return;
 
     if (isRangeView && hasRange) {
-      const [s, e] = sortRangeDates(dateRange.start!, dateRange.end!);
+      const [start, end] = sortRangeDates(dateRange.start!, dateRange.end!);
       addRangeNote({
         id: crypto.randomUUID(),
-        startDate: s,
-        endDate: e,
-        content: newNote.trim(),
+        startDate: start,
+        endDate: end,
+        content: trimmed,
         color: getRandomNoteColor(),
         createdAt: Date.now(),
       });
@@ -68,12 +84,27 @@ export default function NotesPanel({ theme }: NotesPanelProps) {
       addNote({
         id: crypto.randomUUID(),
         date: selectedDate,
-        content: newNote.trim(),
+        content: trimmed,
         color: getRandomNoteColor(),
         createdAt: Date.now(),
       });
     }
+
     setNewNote('');
+  };
+
+  const handleSaveEdit = (id: string) => {
+    const trimmed = editContent.trim();
+    if (!trimmed) return;
+
+    if (isRangeView) {
+      updateRangeNote(id, trimmed);
+    } else {
+      updateNote(id, trimmed);
+    }
+
+    setEditingId(null);
+    setEditContent('');
   };
 
   const handleDelete = (id: string) => {
@@ -84,43 +115,14 @@ export default function NotesPanel({ theme }: NotesPanelProps) {
     }
   };
 
-  const handleStartEdit = (id: string, content: string) => {
-    setEditingId(id);
-    setEditContent(content);
-  };
-
-  const handleSaveEdit = (id: string) => {
-    if (isRangeView) {
-      updateRangeNote(id, editContent);
-    } else {
-      updateNote(id, editContent);
-    }
-    setEditingId(null);
-  };
-
   const handleClose = () => {
     setNotesPanelOpen(false);
+    setEditingId(null);
+    setEditContent('');
     selectDate(null);
   };
 
-  const getTitle = () => {
-    if (isRangeView && hasRange) {
-      const [s, e] = sortRangeDates(dateRange.start!, dateRange.end!);
-      return `${format(parseISO(s), 'MMM d')} → ${format(parseISO(e), 'MMM d')}`;
-    }
-    if (selectedDate) {
-      return format(parseISO(selectedDate), 'EEEE, MMM d, yyyy');
-    }
-    return 'Notes';
-  };
-
-  useEffect(() => {
-    if (notesPanelOpen && inputRef.current) {
-      inputRef.current.focus();
-    }
-  }, [notesPanelOpen]);
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleAddNote();
@@ -131,141 +133,205 @@ export default function NotesPanel({ theme }: NotesPanelProps) {
     <AnimatePresence>
       {notesPanelOpen && (selectedDate || hasRange) && (
         <>
-          {/* Mobile: Bottom sheet overlay */}
           <motion.div
-            className="fixed inset-0 bg-black/40 z-40 md:hidden"
+            className="fixed inset-0 z-40 bg-black/55 backdrop-blur-sm md:hidden"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={handleClose}
           />
 
-          {/* Desktop: Side panel / Mobile: Bottom sheet */}
-          <motion.div
-            className="fixed z-50
-              bottom-0 left-0 right-0 max-h-[70vh] rounded-t-3xl
-              md:static md:max-h-none md:rounded-2xl md:max-w-sm md:w-full
-            "
+          <motion.aside
+            className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[82vh] w-full max-w-[780px] flex-col overflow-hidden rounded-t-[28px] md:sticky md:top-6 md:max-h-[calc(100vh-3rem)] md:w-[360px] md:max-w-[360px] md:rounded-[28px]"
             style={{
-              background: `linear-gradient(180deg, ${theme.bg}ee, ${theme.bg}ff)`,
-              border: `1px solid ${theme.primary}33`,
-              backdropFilter: 'blur(20px)',
+              background: `linear-gradient(180deg, ${theme.bg}f4, ${theme.bg} 24%, ${theme.bg}ff)`,
+              border: `1px solid ${theme.primary}2a`,
+              boxShadow: `0 30px 80px -30px ${theme.bg}, inset 0 1px 0 ${theme.primary}1f`,
+              backdropFilter: 'blur(18px)',
             }}
             initial={{ y: '100%', opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '100%', opacity: 0 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 250 }}
+            transition={{ type: 'spring', damping: 26, stiffness: 260 }}
           >
-            {/* Handle bar (mobile) */}
             <div className="flex justify-center pt-3 md:hidden">
-              <div className="w-10 h-1 rounded-full bg-white/20" />
+              <div className="h-1 w-12 rounded-full bg-white/20" />
             </div>
 
-            {/* Header */}
-            <div className="flex items-center justify-between p-4 pb-2">
-              <div>
-                <div className="text-xs font-medium uppercase tracking-wider" style={{ color: theme.primary }}>
-                  {isRangeView ? 'Range Notes' : 'Day Notes'}
+            <div className="border-b px-4 pb-4 pt-3 md:px-5 md:pt-5" style={{ borderColor: `${theme.primary}20` }}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.22em]" style={{ color: theme.primary }}>
+                    {isRangeView ? 'Range Notes' : 'Day Notes'}
+                  </p>
+                  <h3 className="mt-1 text-base font-semibold leading-tight md:text-lg" style={{ color: theme.text }}>
+                    {getTitle()}
+                  </h3>
+                  <p className="mt-2 text-xs leading-5" style={{ color: `${theme.text}99` }}>
+                    {displayNotes.length} note{displayNotes.length === 1 ? '' : 's'} in this view.
+                  </p>
                 </div>
-                <h3 className="text-lg font-bold" style={{ color: theme.text }}>
-                  {getTitle()}
-                </h3>
+
+                <motion.button
+                  onClick={handleClose}
+                  className="rounded-full p-2 transition-colors hover:bg-white/10"
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.94 }}
+                  aria-label="Close notes panel"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={theme.text} strokeWidth="2">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </motion.button>
               </div>
-              <motion.button
-                onClick={handleClose}
-                className="p-2 rounded-full hover:bg-white/10 transition-colors"
-                whileHover={{ scale: 1.1, rotate: 90 }}
-                whileTap={{ scale: 0.9 }}
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={theme.text} strokeWidth="2">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </motion.button>
             </div>
 
-            {/* Notes list */}
-            <div className="px-4 pb-2 max-h-60 md:max-h-80 overflow-y-auto space-y-2 custom-scrollbar">
-              <AnimatePresence>
-                {displayNotes.map((note) => (
-                  <motion.div
-                    key={note.id}
-                    layout
-                    initial={{ opacity: 0, scale: 0.8, y: 20 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.8, x: -100 }}
-                    transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-                    className="rounded-xl p-3 relative group"
-                    style={{
-                      background: `${note.color}15`,
-                      borderLeft: `3px solid ${note.color}`,
-                    }}
+            <div className="custom-scrollbar flex-1 overflow-y-auto px-4 py-4 md:px-5">
+              {displayNotes.length === 0 ? (
+                <div
+                  className="flex min-h-[220px] flex-col items-center justify-center rounded-[24px] border border-dashed px-6 text-center"
+                  style={{
+                    borderColor: `${theme.primary}28`,
+                    background: `linear-gradient(180deg, ${theme.primary}0c, transparent)`,
+                  }}
+                >
+                  <div
+                    className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl"
+                    style={{ background: `${theme.primary}16`, color: theme.primary }}
                   >
-                    {editingId === note.id ? (
-                      <div className="flex gap-2">
-                        <textarea
-                          value={editContent}
-                          onChange={(e) => setEditContent(e.target.value)}
-                          className="flex-1 bg-transparent border-none outline-none text-sm resize-none"
-                          style={{ color: theme.text }}
-                          rows={2}
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M12 5v14" />
+                      <path d="M5 12h14" />
+                    </svg>
+                  </div>
+                  <p className="text-sm font-medium" style={{ color: theme.text }}>
+                    No notes yet
+                  </p>
+                  <p className="mt-2 text-sm leading-6" style={{ color: `${theme.text}8c` }}>
+                    Add a quick reminder, plan, or idea for this {isRangeView ? 'range' : 'day'}.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <AnimatePresence>
+                    {displayNotes.map((note) => (
+                      <motion.div
+                        key={note.id}
+                        layout
+                        initial={{ opacity: 0, y: 18, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -14, scale: 0.96 }}
+                        transition={{ type: 'spring', stiffness: 280, damping: 24 }}
+                        className="relative overflow-hidden rounded-2xl border p-4"
+                        style={{
+                          borderColor: `${note.color}33`,
+                          background: `linear-gradient(135deg, ${note.color}16, ${theme.bg}66)`,
+                        }}
+                      >
+                        <div
+                          className="absolute inset-y-0 left-0 w-1"
+                          style={{ background: `linear-gradient(180deg, ${note.color}, ${theme.secondary})` }}
                         />
-                        <motion.button
-                          onClick={() => handleSaveEdit(note.id)}
-                          className="px-3 py-1 rounded-lg text-xs font-medium"
-                          style={{ background: note.color, color: '#fff' }}
-                          whileHover={{ scale: 1.05 }}
-                          whileTap={{ scale: 0.95 }}
-                        >
-                          Save
-                        </motion.button>
-                      </div>
-                    ) : (
-                      <>
-                        <p className="text-sm leading-relaxed pr-14" style={{ color: theme.text }}>
-                          {note.content}
-                        </p>
-                        <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <motion.button
-                            onClick={() => handleStartEdit(note.id, note.content)}
-                            className="p-1 rounded hover:bg-white/10"
-                            whileTap={{ scale: 0.9 }}
-                          >
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={theme.text} strokeWidth="2">
-                              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                            </svg>
-                          </motion.button>
-                          <motion.button
-                            onClick={() => handleDelete(note.id)}
-                            className="p-1 rounded hover:bg-red-500/20"
-                            whileTap={{ scale: 0.9 }}
-                          >
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#f87171" strokeWidth="2">
-                              <polyline points="3 6 5 6 21 6" />
-                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                            </svg>
-                          </motion.button>
-                        </div>
-                      </>
-                    )}
-                  </motion.div>
-                ))}
-              </AnimatePresence>
 
-              {displayNotes.length === 0 && (
-                <div className="text-center py-6 text-sm" style={{ color: `${theme.text}44` }}>
-                  No notes yet. Add one below!
+                        {editingId === note.id ? (
+                          <div className="space-y-3 pl-2">
+                            <textarea
+                              value={editContent}
+                              onChange={(e) => setEditContent(e.target.value)}
+                              className="min-h-[90px] w-full rounded-2xl border bg-black/10 px-3 py-2 text-sm leading-6 outline-none resize-none"
+                              style={{ color: theme.text, borderColor: `${theme.text}18` }}
+                              rows={4}
+                            />
+                            <div className="flex gap-2">
+                              <button
+                                onClick={() => handleSaveEdit(note.id)}
+                                className="rounded-xl px-4 py-2 text-xs font-semibold text-white"
+                                style={{ background: note.color }}
+                              >
+                                Save
+                              </button>
+                              <button
+                                onClick={() => {
+                                  setEditingId(null);
+                                  setEditContent('');
+                                }}
+                                className="rounded-xl px-4 py-2 text-xs font-semibold"
+                                style={{
+                                  color: theme.text,
+                                  background: `${theme.text}10`,
+                                  border: `1px solid ${theme.text}14`,
+                                }}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="pl-2">
+                            <div className="mb-3 flex items-center justify-between gap-3">
+                              <span className="text-[11px] font-semibold uppercase tracking-[0.22em]" style={{ color: note.color }}>
+                                Note
+                              </span>
+                              <span className="text-[11px]" style={{ color: `${theme.text}72` }}>
+                                {format(note.createdAt, 'MMM d, p')}
+                              </span>
+                            </div>
+                            <p className="text-sm leading-6" style={{ color: theme.text }}>
+                              {note.content}
+                            </p>
+                            <div className="mt-4 flex gap-2">
+                              <button
+                                onClick={() => {
+                                  setEditingId(note.id);
+                                  setEditContent(note.content);
+                                }}
+                                className="rounded-xl px-3 py-2 text-xs font-medium"
+                                style={{
+                                  color: theme.text,
+                                  background: `${theme.text}0d`,
+                                  border: `1px solid ${theme.text}12`,
+                                }}
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => handleDelete(note.id)}
+                                className="rounded-xl px-3 py-2 text-xs font-medium"
+                                style={{
+                                  color: '#fda4af',
+                                  background: 'rgba(239, 68, 68, 0.08)',
+                                  border: '1px solid rgba(248, 113, 113, 0.18)',
+                                }}
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </motion.div>
+                    ))}
+                  </AnimatePresence>
                 </div>
               )}
             </div>
 
-            {/* Add note input */}
-            <div className="p-4 pt-2">
+            <div
+              className="safe-bottom border-t p-4 pt-4 md:px-5"
+              style={{
+                borderColor: `${theme.primary}20`,
+                background: `linear-gradient(180deg, ${theme.bg}00, ${theme.bg}f2 24%)`,
+              }}
+            >
+              <div className="mb-2 flex items-center justify-between text-xs" style={{ color: `${theme.text}88` }}>
+                <span>{isRangeView ? 'Shared note for the selected range' : 'Quick note for this day'}</span>
+                <span>Enter to save</span>
+              </div>
+
               <div
-                className="flex gap-2 items-end rounded-xl p-2"
+                className="flex items-end gap-2 rounded-[22px] p-2"
                 style={{
-                  background: `${theme.primary}11`,
+                  background: `linear-gradient(135deg, ${theme.primary}12, ${theme.secondary}0a)`,
                   border: `1px solid ${theme.primary}22`,
                 }}
               >
@@ -274,29 +340,27 @@ export default function NotesPanel({ theme }: NotesPanelProps) {
                   value={newNote}
                   onChange={(e) => setNewNote(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder="Write a note..."
-                  className="flex-1 bg-transparent border-none outline-none text-sm resize-none placeholder:opacity-40"
+                  placeholder={isRangeView ? 'Add plan details, reminders, or checklist items...' : 'Write a reminder, task, or thought...'}
+                  className="min-h-[88px] flex-1 bg-transparent px-3 py-2 text-sm leading-6 outline-none resize-none placeholder:opacity-40"
                   style={{ color: theme.text }}
-                  rows={2}
+                  rows={3}
                 />
+
                 <motion.button
                   onClick={handleAddNote}
                   disabled={!newNote.trim()}
-                  className="p-2 rounded-lg disabled:opacity-30 transition-opacity"
+                  className="rounded-2xl px-4 py-3 text-sm font-semibold text-white transition-opacity disabled:opacity-30"
                   style={{
                     background: `linear-gradient(135deg, ${theme.primary}, ${theme.secondary})`,
                   }}
-                  whileHover={{ scale: 1.1 }}
-                  whileTap={{ scale: 0.9 }}
+                  whileHover={{ scale: 1.03 }}
+                  whileTap={{ scale: 0.97 }}
                 >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5">
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                  </svg>
+                  Save
                 </motion.button>
               </div>
             </div>
-          </motion.div>
+          </motion.aside>
         </>
       )}
     </AnimatePresence>

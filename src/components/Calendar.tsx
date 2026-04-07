@@ -25,36 +25,28 @@ export default function Calendar() {
 
   return (
     <motion.div
-      className="min-h-screen w-full flex items-center justify-center p-2 md:p-8 transition-colors duration-700"
+      className="min-h-screen w-full px-2 py-3 md:px-6 md:py-8 transition-colors duration-700"
       style={{ backgroundColor: theme.bg }}
       {...swipeHandlers}
     >
-      {/* Ambient glow effects */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden">
         <motion.div
-          className="absolute w-[600px] h-[600px] rounded-full blur-[150px] opacity-20"
-          style={{ background: theme.primary, top: '-10%', left: '-10%' }}
-          animate={{
-            x: [0, 50, 0],
-            y: [0, 30, 0],
-          }}
+          className="absolute left-[-10%] top-[-10%] h-[600px] w-[600px] rounded-full blur-[150px] opacity-20"
+          style={{ background: theme.primary }}
+          animate={{ x: [0, 50, 0], y: [0, 30, 0] }}
           transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }}
         />
         <motion.div
-          className="absolute w-[500px] h-[500px] rounded-full blur-[130px] opacity-15"
-          style={{ background: theme.secondary, bottom: '-10%', right: '-10%' }}
-          animate={{
-            x: [0, -40, 0],
-            y: [0, -40, 0],
-          }}
+          className="absolute bottom-[-10%] right-[-10%] h-[500px] w-[500px] rounded-full blur-[130px] opacity-15"
+          style={{ background: theme.secondary }}
+          animate={{ x: [0, -40, 0], y: [0, -40, 0] }}
           transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
         />
       </div>
 
-      <div className="relative z-10 w-full max-w-5xl flex flex-col md:flex-row gap-4 md:gap-6">
-        {/* Main calendar card */}
+      <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-col gap-4 md:flex-row md:items-start md:gap-6">
         <motion.div
-          className="flex-1 rounded-2xl overflow-hidden"
+          className="min-w-0 flex-1 overflow-hidden rounded-[28px]"
           style={{
             background: `linear-gradient(180deg, ${theme.bg}00, ${theme.bg}bb 30%)`,
             boxShadow: `
@@ -69,39 +61,34 @@ export default function Calendar() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, ease: 'easeOut' }}
         >
-          {/* Hero image */}
           <HeroImage theme={theme} month={currentMonth} year={currentYear} />
 
-          {/* Calendar content */}
-          <div className="px-4 md:px-6 pb-6">
-            {/* Navigation */}
-            <div className="flex items-center justify-between py-4">
+          <div className="px-3 pb-5 md:px-6 md:pb-6">
+            <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
               <MonthNavigation theme={theme} />
               <RangeHighlighter theme={theme} />
             </div>
 
-            {/* Smart suggestion */}
             <SmartSuggestion theme={theme} />
 
-            {/* Calendar grid */}
-            <div className="mt-3">
+            <div className="mt-4">
               <CalendarGrid theme={theme} />
             </div>
 
-            {/* Footer info */}
-            <div className="mt-4 flex items-center justify-between text-xs" style={{ color: `${theme.text}44` }}>
+            <div
+              className="mt-4 flex flex-col gap-2 text-xs sm:flex-row sm:items-center sm:justify-between"
+              style={{ color: `${theme.text}66` }}
+            >
               <span>Click a date to add notes</span>
               <span>Use range mode for multi-day plans</span>
             </div>
           </div>
         </motion.div>
 
-        {/* Notes panel (desktop: side panel) */}
-        <div className="hidden md:block">
+        <div className="hidden shrink-0 md:block">
           <NotesPanel theme={theme} />
         </div>
 
-        {/* Notes panel (mobile: bottom sheet) */}
         <div className="md:hidden">
           <NotesPanel theme={theme} />
         </div>
